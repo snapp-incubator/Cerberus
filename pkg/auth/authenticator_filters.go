@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 )
@@ -40,7 +41,7 @@ var _ AuthenticationValidation = (*AuthenticationIPValidation)(nil)
 func getIPListFromRequest(request *http.Request) (CerberusReason, []string) {
 	ipList := make([]string, 0)
 
-	// Retrieve "x-forwarded-for" and "referrer" headers from the request
+	// Retrieve "x-forwarded-for" entries and the remote address from the request
 	xForwardedFor := request.Header.Get("x-forwarded-for")
 	if xForwardedFor != "" {
 		ips := strings.Split(xForwardedFor, ", ")
@@ -118,7 +119,7 @@ func (adv *AuthenticationDomainValidation) Validate(ac *AccessTokensCacheEntry,
 	wsvc *WebservicesCacheEntry, request *Request) (CerberusReason, CerberusExtraHeaders) {
 
 	newExtraHeaders := make(CerberusExtraHeaders)
-	referrer := request.Request.Header.Get("referrer")
+	referrer := request.Request.Header.Get("Referer")
 
 	// Check if IgnoreDomain is true, skip domain list check
 	if !wsvc.Spec.IgnoreDomain && len(ac.Spec.AllowedDomains) > 0 && referrer != "" {
@@ -134,9 +135,13 @@ func (adv *AuthenticationDomainValidation) Validate(ac *AccessTokensCacheEntry,
 
 }
 
-// CheckDomain checks if given domain will match to one of the GLOB patterns in
-// domainAllowedList (the list items should be valid patterns or ErrBadPattern will be returned)
+// CheckDomain checks if the given value will match one of the GLOB patterns in
+// domainAllowedList (the list items should be valid patterns or ErrBadPattern
+// will be returned).
 func CheckDomain(domain string, domainAllowedList []string) (bool, error) {
+	if u, err := url.Parse(domain); err == nil && u.Host != "" {
+		domain = u.Hostname()
+	}
 	for _, pattern := range domainAllowedList {
 		pattern = strings.ToLower(pattern)
 		domain = strings.ToLower(domain)

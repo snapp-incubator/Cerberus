@@ -90,7 +90,7 @@ func TestCheckDomainComplex(t *testing.T) {
 }
 
 func TestAuthenticationDomainValidation_Validate(t *testing.T) {
-	// Test case 1: When IgnoreDomain is false, and referrer is in allowed domains
+	// Test case 1: When IgnoreDomain is false, and Referer host is in allowed domains
 	ac := &AccessTokensCacheEntry{
 		AccessToken: v1alpha1.AccessToken{
 			Spec: v1alpha1.AccessTokenSpec{AllowedDomains: []string{"example.com", "example.org"}},
@@ -99,7 +99,8 @@ func TestAuthenticationDomainValidation_Validate(t *testing.T) {
 	wsvc := &WebservicesCacheEntry{WebService: v1alpha1.WebService{Spec: v1alpha1.WebServiceSpec{IgnoreDomain: false}}}
 
 	request := &Request{Request: http.Request{Header: http.Header{}}}
-	request.Request.Header.Set("referrer", "example.com")
+	// Real-world shape: Referer is a full URL; the allowlist matches its hostname.
+	request.Request.Header.Set("Referer", "https://example.com/dashboard")
 
 	auth := &AuthenticationDomainValidation{}
 	wsvc.Spec.IgnoreDomain = false
@@ -107,23 +108,29 @@ func TestAuthenticationDomainValidation_Validate(t *testing.T) {
 	assert.Equal(t, CerberusReasonNotSet, reason, "Expected reason should be NotSet")
 	assert.Empty(t, headers, "Expected headers should be empty")
 
+	// Test case 1b: subdomain glob pattern matches subdomain host
+	ac.Spec.AllowedDomains = []string{"*.example.com"}
+	request.Request.Header.Set("Referer", "https://app.example.com/page")
+	reason, headers = auth.Validate(ac, wsvc, request)
+	assert.Equal(t, CerberusReasonNotSet, reason, "Expected reason should be NotSet")
+	assert.Empty(t, headers, "Expected headers should be empty")
+
 	// Test case 2: When IgnoreDomain is true
-	request.Request.Header.Set("referrer", "random")
+	request.Request.Header.Set("Referer", "random")
 	wsvc.Spec.IgnoreDomain = true
 	reason, headers = auth.Validate(ac, wsvc, request)
 	assert.Equal(t, CerberusReasonNotSet, reason, "Expected reason should be NotSet")
 	assert.Empty(t, headers, "Expected headers should be empty")
 
-	// Test case 3: When IgnoreDomain is true, and referrer is not in allowed domains
+	// Test case 3: When IgnoreDomain is false, and Referer host is not in allowed domains
 	wsvc.Spec.IgnoreDomain = false
-	request.Request.Header.Set("referrer", "x.com")
+	request.Request.Header.Set("Referer", "https://x.com/")
 	reason, headers = auth.Validate(ac, wsvc, request)
 	assert.Equal(t, CerberusReasonDomainNotAllowed, reason, "Expected reason should be DomainNotAllowed")
 	assert.Empty(t, headers, "Expected headers should be empty")
 
-	// Test case 4: When IgnoreDomain is true, and referrer is bad
-	wsvc.Spec.IgnoreDomain = false
-	request.Request.Header.Set("referrer", "x.com")
+	// Test case 4: When IgnoreDomain is false, and pattern list is bad
+	request.Request.Header.Set("Referer", "https://x.com/")
 	ac.Spec.AllowedDomains = []string{"["}
 	reason, headers = auth.Validate(ac, wsvc, request)
 	assert.Equal(t, CerberusReasonBadDomainList, reason, "Expected reason should be BadDomainList")

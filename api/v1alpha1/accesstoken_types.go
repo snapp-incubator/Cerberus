@@ -59,7 +59,10 @@ type AccessTokenSpec struct {
 	// +optional
 	AllowedIPs []string `json:"allowedIPs,omitempty"`
 
-	// AllowedDomains is a list of Domain glob patterns that will be tested against Referer header
+	// AllowedDomains is a list of Domain glob patterns that will be tested against
+	// the hostname of the Referer header URL (e.g. "*.example.com" matches a
+	// Referer of "https://app.example.com/page"). Requests without a Referer
+	// header skip this check.
 	// +optional
 	AllowedDomains []string `json:"allowedDomains,omitempty"`
 
